@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@aletheia-ios/sdk':
-        specifier: ^0.6.0
-        version: 0.6.0
+        specifier: ^0.7.0
+        version: 0.7.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -57,8 +57,8 @@ importers:
 
 packages:
 
-  '@aletheia-ios/sdk@0.6.0':
-    resolution: {integrity: sha512-H40qRf3iMDyMmeLXmd8qZoi0e28JY4Kd2rNpOS3uYNTmM8C/+BDlpO+eo5sCL/OCc/5KjaRATQzM7o/CqrEowg==}
+  '@aletheia-ios/sdk@0.7.0':
+    resolution: {integrity: sha512-xU+x7Adkv/i2JcSt88UeiiMrm1/wGzQMc8QXuJ7d32t+nCtLuMJEFr5aG49DAKLewYxBqEc4ogKuLRNYDcFrdQ==}
     engines: {node: '>=22'}
 
   '@babel/helper-string-parser@7.29.7':
@@ -1386,7 +1386,7 @@ packages:
 
 snapshots:
 
-  '@aletheia-ios/sdk@0.6.0':
+  '@aletheia-ios/sdk@0.7.0':
     dependencies:
       zod: 4.5.4
 
