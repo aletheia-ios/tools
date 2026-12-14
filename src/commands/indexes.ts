@@ -14,6 +14,7 @@ import {
   packagePath,
   type Repo,
 } from "@/context";
+import { gitEnv } from "@/lib/git";
 import { CliError, info } from "@/lib/log";
 
 /**
@@ -71,6 +72,7 @@ export function updatedDate(pkg: Package): string {
   const child = spawnSync("git", ["log", "-1", "--format=%cI", "--", pkg.dir], {
     cwd: pkg.dir,
     encoding: "utf8",
+    env: gitEnv(),
   });
   const iso = child.status === 0 ? child.stdout.trim() : "";
   return iso === "" ? new Date().toISOString() : new Date(iso).toISOString();

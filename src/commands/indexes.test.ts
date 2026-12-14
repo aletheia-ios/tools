@@ -10,6 +10,7 @@ import { pack } from "./pack";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 afterAll(cleanupRepos);
@@ -88,7 +89,7 @@ describe("indexes", () => {
     expect(captured.out).toContain("sample/index.json: 1 source(s)");
   });
 
-  it("dates an entry by the package folder's last commit", async () => {
+  it("dates an entry by the package folder's last commit, even under a git hook's GIT_DIR", async () => {
     // arrange
     const repo = await tempRepo({ lists: { sample: SAMPLE } });
     capture();
@@ -106,6 +107,7 @@ describe("indexes", () => {
     git("-c", "user.email=t@e.st", "-c", "user.name=t", "add", ".");
     git("-c", "user.email=t@e.st", "-c", "user.name=t", "commit", "-q", "-m", "init");
     await pack(repo, [pkg]);
+    vi.stubEnv("GIT_DIR", join(repo.root, "no-such-git-dir"));
 
     // act
     await indexes(repo, [pkg]);

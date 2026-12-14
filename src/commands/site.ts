@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { type List, loadLists, updatedDate } from "@/commands/indexes";
 import { iconPath, type Package, type Repo } from "@/context";
+import { gitEnv } from "@/lib/git";
 import { escapeHTML, qrSVG } from "@/lib/html";
 import { CliError, info } from "@/lib/log";
 
@@ -211,6 +212,7 @@ async function repository(repo: Repo): Promise<string | null> {
   try {
     const { stdout } = await promisify(execFile)("git", ["remote", "get-url", "origin"], {
       cwd: repo.root,
+      env: gitEnv(),
     });
     const origin = stdout.trim().replace(GIT_SUFFIX, "");
     if (origin === "") return null;
