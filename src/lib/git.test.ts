@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { gitEnv } from "./git";
+import { gitEnv, gitSync, REPOSITORY_VARIABLES } from "./git";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -11,31 +11,42 @@ afterEach(() => {
 describe("gitEnv", () => {
   it("drops the variables that point git at another repository", () => {
     // arrange
-    vi.stubEnv("GIT_DIR", "/elsewhere");
-    vi.stubEnv("GIT_INDEX_FILE", "/elsewhere");
-    vi.stubEnv("GIT_WORK_TREE", "/elsewhere");
-    vi.stubEnv("GIT_COMMON_DIR", "/elsewhere");
+    for (const name of REPOSITORY_VARIABLES) vi.stubEnv(name, "/elsewhere");
 
     // act
     const env = gitEnv();
 
     // assert
-    expect(env).not.toHaveProperty("GIT_DIR");
-    expect(env).not.toHaveProperty("GIT_INDEX_FILE");
-    expect(env).not.toHaveProperty("GIT_WORK_TREE");
-    expect(env).not.toHaveProperty("GIT_COMMON_DIR");
+    for (const name of REPOSITORY_VARIABLES) expect(env).not.toHaveProperty(name);
+  });
+
+  it("lists every variable git treats as repository-local", () => {
+    // arrange
+    const cwd = process.cwd();
+
+    // act
+    const listed = gitSync(["rev-parse", "--local-env-vars"], cwd).stdout.trim().split("\n");
+
+    // assert
+    expect(new Set(listed)).toEqual(new Set(REPOSITORY_VARIABLES));
   });
 
   it("keeps everything else and leaves process.env alone", () => {
     // arrange
     vi.stubEnv("GIT_DIR", "/elsewhere");
     vi.stubEnv("GIT_AUTHOR_DATE", "2024-05-06T07:08:09Z");
+    vi.stubEnv("GIT_CEILING_DIRECTORIES", "/ceiling");
+    vi.stubEnv("GIT_NAMESPACE", "namespace");
+    vi.stubEnv("GIT_DISCOVERY_ACROSS_FILESYSTEM", "1");
 
     // act
     const env = gitEnv();
 
     // assert
     expect(env.GIT_AUTHOR_DATE).toBe("2024-05-06T07:08:09Z");
+    expect(env.GIT_CEILING_DIRECTORIES).toBe("/ceiling");
+    expect(env.GIT_NAMESPACE).toBe("namespace");
+    expect(env.GIT_DISCOVERY_ACROSS_FILESYSTEM).toBe("1");
     expect(env.PATH).toBe(process.env.PATH);
     expect(process.env.GIT_DIR).toBe("/elsewhere");
   });

@@ -117,6 +117,34 @@ describe("indexes", () => {
     expect(index.sources[0].updatedDate).toBe("2024-05-06T07:08:09.000Z");
   });
 
+  it("dates an entry by the package folder's last commit, even under a git hook's GIT_OBJECT_DIRECTORY", async () => {
+    // arrange
+    const repo = await tempRepo({ lists: { sample: SAMPLE } });
+    capture();
+    const pkg = await scaffold(repo, "demo");
+    await writeFile(join(repo.root, ".gitignore"), "dist/\n");
+    // a pre-commit hook exports GIT_INDEX_FILE, which would point this repo's add at the real one
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+    );
+    env.GIT_AUTHOR_DATE = "2024-05-06T07:08:09Z";
+    env.GIT_COMMITTER_DATE = "2024-05-06T07:08:09Z";
+    const git = (...args: string[]) =>
+      spawnSync("git", args, { cwd: repo.root, encoding: "utf8", env });
+    git("init", "-q");
+    git("-c", "user.email=t@e.st", "-c", "user.name=t", "add", ".");
+    git("-c", "user.email=t@e.st", "-c", "user.name=t", "commit", "-q", "-m", "init");
+    await pack(repo, [pkg]);
+    vi.stubEnv("GIT_OBJECT_DIRECTORY", join(repo.root, "no-such-objects"));
+
+    // act
+    await indexes(repo, [pkg]);
+    const index = JSON.parse(await readFile(join(repo.dist, "sample", "index.json"), "utf8"));
+
+    // assert
+    expect(index.sources[0].updatedDate).toBe("2024-05-06T07:08:09.000Z");
+  });
+
   it("carries replaces through to the entry, and omits it when absent", async () => {
     // arrange
     const repo = await tempRepo({ lists: { sample: SAMPLE } });
