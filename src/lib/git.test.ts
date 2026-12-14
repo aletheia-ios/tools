@@ -1,3 +1,5 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import process from "node:process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gitEnv } from "./git";
@@ -36,5 +38,25 @@ describe("gitEnv", () => {
     expect(env.GIT_AUTHOR_DATE).toBe("2024-05-06T07:08:09Z");
     expect(env.PATH).toBe(process.env.PATH);
     expect(process.env.GIT_DIR).toBe("/elsewhere");
+  });
+});
+
+describe("git runner", () => {
+  it("no source file outside lib/git.ts spawns git itself", async () => {
+    // arrange
+    const src = join(import.meta.dirname, "..");
+    const files = (await readdir(src, { recursive: true })).filter(
+      (file) =>
+        file.endsWith(".ts") && !file.endsWith(".test.ts") && file !== join("lib", "git.ts"),
+    );
+
+    // act
+    const spawning: string[] = [];
+    for (const file of files) {
+      if ((await readFile(join(src, file), "utf8")).includes('"git"')) spawning.push(file);
+    }
+
+    // assert
+    expect(spawning).toEqual([]);
   });
 });
