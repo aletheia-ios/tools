@@ -155,6 +155,67 @@ describe("loadPackage", () => {
     await expect(attempt).rejects.toThrow(/filters\.json: /);
     await expect(attempt).rejects.toHaveProperty("cause");
   });
+
+  it("accepts a multiSelect setting", async () => {
+    // arrange
+    const repo = await tempRepo();
+    capture();
+    const pkg = await scaffold(repo, "demo");
+    const manifest = JSON.parse(await readFile(join(pkg.dir, "source.json"), "utf8"));
+    const settings = [
+      {
+        type: "multiSelect",
+        id: "exclude_genres",
+        name: "Exclude genres",
+        options: [
+          { id: "action", name: "Action" },
+          { id: "drama", name: "Drama" },
+        ],
+        default: ["drama"],
+        max: 1,
+        description: "Hidden from every search",
+      },
+    ];
+    manifest.settings = settings;
+    await writeFile(join(pkg.dir, "source.json"), JSON.stringify(manifest));
+
+    // act
+    const loaded = await loadPackage(repo, "demo");
+
+    // assert
+    expect(loaded.manifest.settings).toEqual(settings);
+  });
+
+  it("refuses a multiSelect default that is not an option", async () => {
+    // arrange
+    const repo = await tempRepo();
+    capture();
+    const pkg = await scaffold(repo, "demo");
+    const manifest = JSON.parse(await readFile(join(pkg.dir, "source.json"), "utf8"));
+    manifest.settings = [
+      {
+        type: "multiSelect",
+        id: "exclude_genres",
+        name: "Exclude genres",
+        options: [
+          { id: "action", name: "Action" },
+          { id: "drama", name: "Drama" },
+        ],
+        default: ["horror"],
+        description: "Hidden from every search",
+      },
+    ];
+    await writeFile(join(pkg.dir, "source.json"), JSON.stringify(manifest));
+
+    // act
+    const attempt = loadPackage(repo, "demo");
+
+    // assert
+    await expect(attempt).rejects.toThrow(CliError);
+    await expect(attempt).rejects.toThrow(
+      /demo\/source\.json settings\.0\.default\.0: default "horror" is not one of the option ids/,
+    );
+  });
 });
 
 describe("loadPackages", () => {
