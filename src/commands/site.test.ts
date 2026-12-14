@@ -6,11 +6,13 @@ import process from "node:process";
 import { promisify } from "node:util";
 import { capture, cleanupRepos, scaffold, tempRepo } from "@test/repo";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { gitEnv } from "@/lib/git";
 import { pack } from "./pack";
 import { site, sitePath } from "./site";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 afterAll(cleanupRepos);
@@ -117,18 +119,20 @@ describe("site", () => {
     expect(html).not.toContain("Source code at");
   });
 
-  it("links the repository the packages came from, taking it from the git remote", async () => {
+  it("links the repository the packages came from, taking it from the git remote, even under a git hook's GIT_DIR", async () => {
     // arrange
     const repo = await tempRepo({ lists: { main: LIST } });
     capture();
     const pkg = await scaffold(repo, "demo");
     await pack(repo, [pkg]);
     const git = promisify(execFile);
-    await git("git", ["init"], { cwd: repo.root });
+    await git("git", ["init"], { cwd: repo.root, env: gitEnv() });
     // the scp-style form, which is not a URL and has to be rewritten rather than parsed
     await git("git", ["remote", "add", "origin", "git@github.com:someone/sources.git"], {
       cwd: repo.root,
+      env: gitEnv(),
     });
+    vi.stubEnv("GIT_DIR", join(repo.root, "no-such-git-dir"));
 
     // act
     await site(repo, [pkg]);
