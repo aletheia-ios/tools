@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -14,7 +13,7 @@ import {
   packagePath,
   type Repo,
 } from "@/context";
-import { gitEnv } from "@/lib/git";
+import { gitSync } from "@/lib/git";
 import { CliError, info } from "@/lib/log";
 
 /**
@@ -69,11 +68,7 @@ export async function loadLists(repo: Repo): Promise<List[]> {
  * not see a fresh update every deploy. Falls back to now outside a git checkout.
  */
 export function updatedDate(pkg: Package): string {
-  const child = spawnSync("git", ["log", "-1", "--format=%cI", "--", pkg.dir], {
-    cwd: pkg.dir,
-    encoding: "utf8",
-    env: gitEnv(),
-  });
+  const child = gitSync(["log", "-1", "--format=%cI", "--", pkg.dir], pkg.dir);
   const iso = child.status === 0 ? child.stdout.trim() : "";
   return iso === "" ? new Date().toISOString() : new Date(iso).toISOString();
 }

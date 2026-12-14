@@ -1,11 +1,9 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { type List, loadLists, updatedDate } from "@/commands/indexes";
 import { iconPath, type Package, type Repo } from "@/context";
-import { gitEnv } from "@/lib/git";
+import { git } from "@/lib/git";
 import { escapeHTML, qrSVG } from "@/lib/html";
 import { CliError, info } from "@/lib/log";
 
@@ -210,10 +208,7 @@ const TRAILING_SLASH = /\/+$/;
  */
 async function repository(repo: Repo): Promise<string | null> {
   try {
-    const { stdout } = await promisify(execFile)("git", ["remote", "get-url", "origin"], {
-      cwd: repo.root,
-      env: gitEnv(),
-    });
+    const stdout = await git(["remote", "get-url", "origin"], repo.root);
     const origin = stdout.trim().replace(GIT_SUFFIX, "");
     if (origin === "") return null;
     const ssh = SSH_REMOTE.exec(origin);
