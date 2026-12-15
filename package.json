@@ -33,7 +33,7 @@
     "prepare": "lefthook install"
   },
   "dependencies": {
-    "@aletheia-ios/sdk": "^0.7.0",
+    "@aletheia-ios/sdk": "^0.8.0",
     "esbuild": "^0.28.2",
     "fflate": "^0.8.3",
     "node-html-parser": "^9.0.3",
