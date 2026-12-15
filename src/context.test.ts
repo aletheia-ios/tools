@@ -116,6 +116,40 @@ describe("loadPackage", () => {
     expect(loaded.auth?.requirements).toEqual([{ cookie: "session" }]);
   });
 
+  it("loads a login wall that is interactive", async () => {
+    // arrange
+    const repo = await tempRepo();
+    capture();
+    const pkg = await scaffold(repo, "demo");
+    await writeFile(join(pkg.dir, "auth.json"), JSON.stringify({ ...AUTH, wall: "login" }));
+
+    // act
+    const loaded = await loadPackage(repo, "demo");
+
+    // assert
+    expect(loaded.auth?.wall).toBe("login");
+  });
+
+  it("refuses a login wall that is not interactive", async () => {
+    // arrange
+    const repo = await tempRepo();
+    capture();
+    const pkg = await scaffold(repo, "demo");
+    await writeFile(
+      join(pkg.dir, "auth.json"),
+      JSON.stringify({ ...AUTH, wall: "login", interactive: false }),
+    );
+
+    // act
+    const attempt = loadPackage(repo, "demo");
+
+    // assert
+    await expect(attempt).rejects.toThrow(CliError);
+    await expect(attempt).rejects.toThrow(
+      /demo\/auth\.json interactive: a login wall needs interactive: true/,
+    );
+  });
+
   it("reports every problem across the three files at once", async () => {
     // arrange
     const repo = await tempRepo();
