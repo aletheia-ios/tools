@@ -6,6 +6,7 @@ import { iconPath, type Package, type Repo } from "@/context";
 import { git } from "@/lib/git";
 import { escapeHTML, qrSVG } from "@/lib/html";
 import { CliError, info } from "@/lib/log";
+import { declaredHosts } from "@/lib/mirrors";
 
 /** Where a target's generated page and its assets are written. */
 export function sitePath(repo: Repo, target: string): string {
@@ -142,16 +143,17 @@ function languages(codes: readonly string[]): string {
   return `<span class="langs">${escapeHTML(names)}</span>`;
 }
 
-/** One source's row: icon, name, description, and every host it is allowed to contact. */
+/** One source's row: icon, name, description, and every host it is allowed to contact, mirrors included. */
 function card(pkg: Package, icon: string): string {
   const { manifest } = pkg;
   // only an adult source is marked; a mixed one is the norm and saying so on every other card
   // spends a badge on nothing
   const rating = manifest.contentRating === "adult" ? '<span class="tag adult">18+</span>' : "";
+  const declared = declaredHosts(manifest);
   const hosts =
-    manifest.hosts.length === 0
+    declared.length === 0
       ? '<span class="tag">contacts nothing</span>'
-      : manifest.hosts
+      : declared
           .map((entry) => `<span class="tag">${escapeHTML(reach(entry))}</span>`)
           .join("\n            ");
   return `<article class="source">

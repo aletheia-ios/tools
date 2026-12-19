@@ -8,7 +8,7 @@ import { create } from "@/commands/new";
 import { pack } from "@/commands/pack";
 import { serve } from "@/commands/serve";
 import { site } from "@/commands/site";
-import { findRepo, loadPackage, loadPackages } from "@/context";
+import { findRepo, loadPackage, loadPackages, type Repo } from "@/context";
 import { CliError, info, report } from "@/lib/log";
 
 /** What `aletheia`, `aletheia --help` and an unknown command print. */
@@ -22,13 +22,31 @@ const USAGE = `usage: aletheia <command> [options]
                             addressing each list at <base>/<target>/index.json when given
   serve [--port <n>]        pack, index, serve dist/ on the lan and rebuild on change
   new <slug> [--name <n>]   scaffold packages/<slug> from the template
-  live <slug> <series|-> [query]
-                            run a package against the live site in node and print what it returns
+  live <slug> <series|-> [query] [--mirror <url>]
+                            run a package against the live site in node and print what it returns,
+                            on the given mirror or the first of baseURL and its mirrors that answers
 
 Run from anywhere inside a repository that has a packages/ directory.`;
 
 /** The port `serve` binds when `--port` is not given. */
 const DEFAULT_PORT = "8787";
+
+/**
+ * Runs `live` from its positionals: a slug, a series or `-`, and optional query text.
+ *
+ * @throws `CliError` when the slug or series is missing, plus whatever `live` throws.
+ */
+async function runLive(
+  repo: Repo,
+  positionals: string[],
+  mirror: string | undefined,
+): Promise<void> {
+  const [slug, series, text] = positionals;
+  if (slug === undefined || series === undefined) {
+    throw new CliError(["usage: aletheia live <slug> <series|-> [query] [--mirror <url>]"]);
+  }
+  await live(repo, await loadPackage(repo, slug), { series, text: text ?? "", mirror });
+}
 
 /**
  * Parses the arguments and dispatches to one command.
@@ -48,6 +66,7 @@ async function main(argv: string[]): Promise<void> {
       port: { type: "string" },
       name: { type: "string" },
       base: { type: "string" },
+      mirror: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -83,14 +102,9 @@ async function main(argv: string[]): Promise<void> {
       await create(repo, slug, values.name ?? slug);
       return;
     }
-    case "live": {
-      const [slug, series, text] = rest;
-      if (slug === undefined || series === undefined) {
-        throw new CliError(["usage: aletheia live <slug> <series|-> [query]"]);
-      }
-      await live(repo, await loadPackage(repo, slug), series, text ?? "");
+    case "live":
+      await runLive(repo, rest, values.mirror);
       return;
-    }
     default:
       throw new CliError([`unknown command "${command}"`, "", USAGE]);
   }

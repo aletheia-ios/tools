@@ -18,8 +18,9 @@ usage: aletheia <command> [options]
   site                      write dist/<target>/site/ - the page a reader adds the list from
   serve [--port <n>]        pack, index, serve dist/ on the lan and rebuild on change
   new <slug> [--name <n>]   scaffold packages/<slug> from the template
-  live <slug> <series|-> [query]
-                            run a package against the live site in node and print what it returns
+  live <slug> <series|-> [query] [--mirror <url>]
+                            run a package against the live site in node and print what it returns,
+                            on the given mirror or the first of baseURL and its mirrors that answers
 ```
 
 ## A repository
@@ -89,8 +90,12 @@ at the printed URL. Every package is served as `<slug>.debug` named `<name> (Dev
 so the first thing you see from a new package is green.
 
 **live** - builds one package and runs it in Node with a real network behind `__host.fetch`,
-honouring the manifest's `hosts` allowlist. For comparing a port against what the app shows
-today. Never part of `check`.
+honouring the manifest's `hosts` allowlist on every redirect hop, the way the app does. A mirror's
+host counts as declared. A POST redirected to another host fails as moved instead of arriving
+as a GET without its body. Before the walk it probes `baseURL` and then each mirror, and runs
+on the first that neither redirects to another host nor fails to answer. `--mirror` pins one
+instead. Calls get the chosen one as `ctx.baseURL`. For comparing a port against what the app
+shows today. Never part of `check`.
 
 ## Fixtures
 
