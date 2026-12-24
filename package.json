@@ -23,8 +23,8 @@
     "template"
   ],
   "scripts": {
-    "build": "tsdown && pnpm build:html && chmod +x dist/cli.js",
-    "build:html": "esbuild src/html/inject.ts --bundle --format=iife --platform=neutral --target=es2022 --minify --outfile=dist/html-bridge.js",
+    "build": "tsdown && pnpm build:engine && chmod +x dist/cli.js",
+    "build:engine": "esbuild src/html/inject.ts --bundle --format=iife --platform=neutral --target=es2022 --minify --outfile=dist/html-bridge.js && esbuild src/host/engine.ts --bundle --format=iife --platform=neutral --target=es2022 --minify --outfile=dist/host-emulator.js",
     "typecheck": "tsc",
     "lint": "biome check .",
     "format": "biome format --write .",

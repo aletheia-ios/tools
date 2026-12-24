@@ -1,0 +1,102 @@
+/**
+ * The stand-in for the app's script host, written once for both runtimes.
+ *
+ * `check` runs it inside JavaScriptCore against fixtures and `live` runs it inside a Node vm
+ * against the network. Everything the app's host decides on its own side of the bridge lives
+ * here; a transport only moves bytes. This module is bundled for the engines, so it must not
+ * pull the sdk or any Node module in behind it.
+ */
+
+/** A request as the emulator hands it to a transport, the host's header policy applied. */
+export interface Outgoing {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+}
+
+/** What a transport answers with. */
+export interface Wire {
+  status: number;
+  headers: Record<string, string>;
+  url: string;
+  text: string;
+}
+
+/** Where the emulator's requests go: fixtures for `check`, the network for `live`. */
+export interface Transport {
+  fetch: (request: Outgoing) => PromiseLike<Wire>;
+}
+
+/** What the host knows about the source besides its script. */
+export interface HostOptions {
+  /** The user agent every request carries. */
+  agent: string;
+}
+
+/** A request as a source hands it to `__host.fetch`. */
+export interface ScriptRequest {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+/** What `__host.fetch` resolves with. */
+export interface ScriptResponse {
+  status: number;
+  headers: Record<string, string>;
+  url: string;
+  text: string;
+}
+
+/** The members of `__host` the emulator provides; `html` is the bridge's own. */
+export interface EmulatedHost {
+  fetch: (request: ScriptRequest) => Promise<ScriptResponse>;
+}
+
+/**
+ * An error the way the app's host rejects with one: an `Error` of the script's own realm
+ * with the failure's `code` attached.
+ */
+export function hostError(code: string, message: string): Error & { code: string } {
+  const error = new Error(message) as Error & { code: string };
+  error.code = code;
+  return error;
+}
+
+/**
+ * Re-creates a transport's failure as an error of this realm.
+ *
+ * A transport in another realm (Node, behind a vm) throws errors a source cannot
+ * `instanceof Error`; the app's host never does that, so neither does this one.
+ */
+function rehome(error: unknown): Error {
+  const failure = error as { code?: unknown; message?: unknown } | null;
+  const message = String(failure?.message ?? error);
+  return typeof failure?.code === "string" ? hostError(failure.code, message) : new Error(message);
+}
+
+/** Builds the outgoing request: the default user agent, then the script's own headers. */
+function outgoing(request: ScriptRequest, options: HostOptions): Outgoing {
+  return {
+    url: request.url,
+    method: request.method ?? "GET",
+    headers: { "user-agent": options.agent, ...(request.headers ?? {}) },
+    ...(request.body === undefined ? {} : { body: request.body }),
+  };
+}
+
+/** Makes the emulated `__host` members over `transport`. */
+export function createHost(transport: Transport, options: HostOptions): EmulatedHost {
+  return {
+    fetch: (request) =>
+      new Promise<ScriptResponse>((resolve, reject) => {
+        transport.fetch(outgoing(request, options)).then(
+          (wire) =>
+            resolve({ status: wire.status, headers: wire.headers, url: wire.url, text: wire.text }),
+          (error: unknown) => reject(rehome(error)),
+        );
+      }),
+  };
+}

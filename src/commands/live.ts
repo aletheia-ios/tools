@@ -1,10 +1,10 @@
-import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import vm from "node:vm";
-import type { Request, Response, Revalidating, Source } from "@aletheia-ios/sdk/types";
+import type { Revalidating, Source } from "@aletheia-ios/sdk/types";
 import { buildOne } from "@/commands/build";
-import { OWN_ROOT, type Package, type Repo } from "@/context";
+import type { Package, Repo } from "@/context";
+import type { HostOptions, Outgoing, Transport, Wire } from "@/host/emulator";
+import { engine } from "@/lib/engine";
 import { CliError, info, warn } from "@/lib/log";
 import { choose, declaredHosts, declares, follow, LIVE_AGENT } from "@/lib/mirrors";
 
@@ -34,34 +34,24 @@ export const ENGINE_GLOBALS = { atob, btoa };
  */
 function evaluate(bundle: string, hosts: string[]): LiveSource {
   const context = vm.createContext({ console, ...ENGINE_GLOBALS });
-  // the same bundle `check` runs under JavaScriptCore, so a selector behaves identically here
-  vm.runInContext(readFileSync(join(OWN_ROOT, "dist", "html-bridge.js"), "utf8"), context);
-  Object.assign(context, {
-    __host: {
-      async fetch(request: Request): Promise<Response> {
-        const { hostname } = new URL(request.url);
-        if (!declares(hostname, hosts)) {
-          throw new Error(`host not allowed by source.json: ${hostname}`);
-        }
-        const response = await follow(
-          {
-            url: request.url,
-            method: request.method ?? "GET",
-            headers: { "user-agent": LIVE_AGENT, ...(request.headers ?? {}) },
-            ...(request.body === undefined ? {} : { body: request.body }),
-          },
-          hosts,
-        );
-        return {
-          status: response.status,
-          headers: Object.fromEntries(response.headers),
-          url: response.url,
-          text: await response.text(),
-        };
-      },
-      html: context.__html,
+  vm.runInContext(engine(), context);
+  const transport: Transport = {
+    async fetch(request: Outgoing): Promise<Wire> {
+      const { hostname } = new URL(request.url);
+      if (!declares(hostname, hosts)) {
+        throw new Error(`host not allowed by source.json: ${hostname}`);
+      }
+      const response = await follow(request, hosts);
+      return {
+        status: response.status,
+        headers: Object.fromEntries(response.headers),
+        url: response.url,
+        text: await response.text(),
+      };
     },
-  });
+  };
+  const options: HostOptions = { agent: LIVE_AGENT };
+  context.__emulate(transport, options);
   vm.runInContext(bundle, context);
   return context.__source as LiveSource;
 }
