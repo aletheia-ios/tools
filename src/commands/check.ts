@@ -4,9 +4,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "@/commands/build";
 import type { Package, Repo } from "@/context";
+import { featureProblems, hostFeatures } from "@/lib/features";
+import { parseFixtures } from "@/lib/fixtures";
 import { findIcon } from "@/lib/icon";
-import { exportsOf, type Fixture, hasJSC, smoke } from "@/lib/jsc";
+import { exportsOf, hasJSC, smoke } from "@/lib/jsc";
 import { CliError, info, warn } from "@/lib/log";
+import { candidates, scriptHeaders } from "@/lib/mirrors";
 
 /** The methods every source must export. */
 const REQUIRED = ["search", "details", "chapters", "content"];
@@ -71,8 +74,13 @@ async function evaluate(pkg: Package, path: string): Promise<string[]> {
     info(label);
     return [];
   }
-  const fixtures = JSON.parse(await readFile(fixturesPath, "utf8")) as Fixture[];
-  const result = smoke(bundle, fixtures);
+  const parsed = parseFixtures(JSON.parse(await readFile(fixturesPath, "utf8")));
+  if ("problems" in parsed) return parsed.problems.map((line) => `${pkg.folder}: ${line}`);
+  const base = candidates(pkg.manifest)[0] ?? pkg.manifest.baseURL;
+  const result = smoke(bundle, parsed.fixtures, {
+    baseURL: base,
+    headers: scriptHeaders(pkg.manifest, base, {}),
+  });
   if (!result.ok || result.result === null) {
     return [`${pkg.folder}: smoke failed in JavaScriptCore\n${result.output}`];
   }
@@ -87,7 +95,8 @@ async function evaluate(pkg: Package, path: string): Promise<string[]> {
  * The `check` command: typecheck, build, then verify each bundle under JavaScriptCore.
  *
  * Type errors stop the run before anything is built. After that every package is checked
- * and every problem reported together. The JavaScriptCore step needs the jsc shell that
+ * and every problem reported together, a host v2 feature (`HOST_FEATURES`) that the package
+ * uses above its `minAppVersion` included. The JavaScriptCore step needs the jsc shell that
  * ships with macOS and is skipped with a warning elsewhere.
  *
  * @throws `CliError` listing every problem found.
@@ -101,8 +110,9 @@ export async function check(repo: Repo, packages: Package[]): Promise<void> {
   const jsc = hasJSC();
   if (!jsc) warn("jsc shell not found (macOS only) - skipping the JavaScriptCore run");
 
-  for (const { pkg, path } of built) {
+  for (const { pkg, path, inputs } of built) {
     problems.push(...icon(pkg));
+    problems.push(...featureProblems(pkg.folder, pkg.manifest.minAppVersion, hostFeatures(inputs)));
     if (jsc) problems.push(...(await evaluate(pkg, path)));
   }
   if (problems.length > 0) throw new CliError(problems);

@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@aletheia-ios/sdk':
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: ^0.10.0
+        version: 0.10.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -20,6 +20,9 @@ importers:
       node-html-parser:
         specifier: ^9.0.3
         version: 9.0.3
+      playwright-core:
+        specifier: ^1.66.1
+        version: 1.66.1
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
@@ -57,8 +60,8 @@ importers:
 
 packages:
 
-  '@aletheia-ios/sdk@0.9.0':
-    resolution: {integrity: sha512-Yhj3b6sTV5pI6RK3xKG/cImD1JavgbY4t9IgWUQy9ZA+PjsGQpyFav+T34rP6W4Hr6RXxYgB7xgDm210Vs7pRw==}
+  '@aletheia-ios/sdk@0.10.0':
+    resolution: {integrity: sha512-Qd+fS4X8uUTolz3RJh+Unrni3fVq/Y09J8tMfgQdXhUH4yswAHWBvBMzYK+9+lWzjedz740ZNyS2rIvBPMQEXA==}
     engines: {node: '>=22'}
 
   '@babel/helper-string-parser@7.29.7':
@@ -1134,6 +1137,11 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   postcss@8.5.28:
     resolution: {integrity: sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A==}
     engines: {node: ^10 || ^12 || >=14}
@@ -1386,7 +1394,7 @@ packages:
 
 snapshots:
 
-  '@aletheia-ios/sdk@0.9.0':
+  '@aletheia-ios/sdk@0.10.0':
     dependencies:
       zod: 4.5.4
 
@@ -2103,6 +2111,8 @@ snapshots:
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
+
+  playwright-core@1.66.1: {}
 
   postcss@8.5.28:
     dependencies:

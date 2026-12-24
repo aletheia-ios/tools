@@ -14,8 +14,9 @@ export default defineConfig({
       provider: "v8",
       include: ["src/**/*.ts"],
       // cli.ts is the process entry, covered by test/cli.test.ts through a child process;
-      // live.ts needs the real site behind it
-      exclude: ["src/**/*.test.ts", "src/cli.ts", "src/commands/live.ts"],
+      // live.ts needs the real site behind it; host/engine.ts only ever runs bundled, inside
+      // jsc or a vm, where the jsc and live-host tests exercise it
+      exclude: ["src/**/*.test.ts", "src/cli.ts", "src/commands/live.ts", "src/host/engine.ts"],
       reporter: ["text", "html"],
       thresholds: {
         statements: 95,

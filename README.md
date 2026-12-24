@@ -52,7 +52,25 @@ imported `@aletheia-ios/sdk/schemas`.
 the bundle is evaluated in the `jsc` shell inside `JavaScriptCore.framework` - the engine the
 phone runs, not Node. Verifies the four required exports, reports which optional ones exist,
 and if `fixtures/smoke.json` is present runs search, details, chapters and content against
-canned responses. A Web API the bundle assumed and the phone lacks fails here, not on a device.
+canned responses. A Web API the bundle assumed and the phone lacks fails here, not on a device:
+the harness removes what the app's JSContext does not have (`atob`, `btoa`, `setTimeout` and the
+shell's own helpers; `TextEncoder`, `URL` and `fetch` are absent anyway). Also fails a package
+that uses a host v2 feature (`HOST_FEATURES` in the sdk: `fetchBytes` or `responseType: "bytes"`,
+`store`, `now`, `evaluatePage`) newer than its `minAppVersion`, read from every file the bundle
+takes in outside `node_modules`.
+
+## The host emulator
+
+`check` and `live` share one emulated host, compiled to pure JavaScript and evaluated inside the
+engine (jsc for `check`, a Node vm for `live`), so a host rule is written once and the two cannot
+drift. It decides what the app's `ScriptBridge` decides: the manifest's `all` and `api` headers
+under the script's own, a script never setting `User-Agent`, `Accept-Encoding` or
+`Content-Length`, the error codes (`parse` for a malformed request or argument, `forbiddenHost`,
+`timedOut`), `responseType: "bytes"` handing back a `Uint8Array` built in the script's realm, an
+in-memory `__host.store` with the app's limits (128 UTF-16 units a key, 65536 UTF-8 bytes a
+value, 64 live keys, TTLs), `__host.now()` corrected by the base host's `Date`, and
+`__host.web.evaluate`'s checks and single-flight. Only the transport differs: fixtures for
+`check`, the network and headless Chromium for `live`.
 
 Both `check` and `live` install a real `__host.html`, so a scraping source is exercised rather
 than stubbed. It is one pure-JavaScript bundle compiled into the harness, because `jsc` is a
@@ -92,18 +110,37 @@ so the first thing you see from a new package is green.
 **live** - builds one package and runs it in Node with a real network behind `__host.fetch`,
 honouring the manifest's `hosts` allowlist on every redirect hop, the way the app does. A mirror's
 host counts as declared. A POST redirected to another host fails as moved instead of arriving
-as a GET without its body. Before the walk it probes `baseURL` and then each mirror, and runs
+as a GET without its body; a hop to another host drops `Cookie` and `Authorization`.
+`__host.web.evaluate` loads the page in headless Chromium (one browser context per run, the main
+frame held to `hosts`, redirects included, `inject` as an async function body at document start
+in the page's own world); install it once with
+`pnpm exec playwright-core install chromium-headless-shell`. Before the walk it probes `baseURL` and then each mirror, and runs
 on the first that neither redirects to another host nor fails to answer. `--mirror` pins one
 instead. Calls get the chosen one as `ctx.baseURL`. For comparing a port against what the app
 shows today. Never part of `check`.
 
 ## Fixtures
 
-`fixtures/smoke.json` is an array of `{ "match": "<substring of a URL>", "body": <json or html> }`.
-A string body is served as-is, which is what a scraping source needs; anything else is serialised
-as JSON.
-`check` answers each `__host.fetch` with the first fixture whose `match` appears in the URL,
-and calls `search("smoke")`, `details("series")`, `chapters("series")`,
+`fixtures/smoke.json` is an array of fetch and page fixtures, checked before the run:
+
+```json
+[
+  { "match": "/ajax/search", "status": 403, "headers": { "x-enc": "0" }, "body": { "code": "key_retired" }, "times": 1 },
+  { "match": "/ajax/search", "headers": { "x-enc": "1" }, "bodyBase64": "AAECAw==" },
+  { "web": "https://example.com/", "value": { "token": "abc" } }
+]
+```
+
+A fetch fixture answers the first request whose URL contains `match`, with `status` (200) and
+`headers` (none; names are lower-cased as the app reports them), and exactly one of `body` (a
+string as-is, which is what a scraping source needs, anything else as JSON) or `bodyBase64`
+(raw bytes). A `responseType: "bytes"` request gets `bytes` from either; a text request gets
+`text`. `times` answers that many requests and is then skipped, so a retry is smoked by a 403
+with `times: 1` before a 200. A page fixture's `value` is what `__host.web.evaluate` resolves
+with when `web` appears in the target's `url` (or `baseURL` for an `{ html }` target); `inject`
+and `until` do not run under `check`, and a call no page fixture matches rejects `timedOut`.
+`__host.store` and `__host.now()` start empty and at the device clock.
+`check` takes fixtures in file order, and calls `search("smoke")`, `details("series")`, `chapters("series")`,
 `content("series", "chapter")` in that order. Capture real responses from the site and trim
 them; the point is that the mapping code runs over real shapes without a network.
 

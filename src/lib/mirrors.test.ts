@@ -11,16 +11,27 @@ import {
   type Health,
   HostRefusal,
   probe,
+  scriptHeaders,
   withBase,
 } from "./mirrors";
 
 // one server, reached as two hosts: 127.0.0.1 plays the site and localhost the place it moved to
 let server: Server;
 let port: number;
-const seen: { method: string; url: string; body: string }[] = [];
+const seen: {
+  method: string;
+  url: string;
+  body: string;
+  headers: IncomingMessage["headers"];
+}[] = [];
 
 function respond(request: IncomingMessage, response: ServerResponse, body: string): void {
-  seen.push({ method: request.method ?? "", url: request.url ?? "", body });
+  seen.push({
+    method: request.method ?? "",
+    url: request.url ?? "",
+    body,
+    headers: request.headers,
+  });
   const route = new URL(request.url ?? "/", "http://x").pathname;
   const answer = ROUTES[route];
   if (answer === undefined) {
@@ -112,6 +123,40 @@ describe("candidates and withBase", () => {
   });
 });
 
+describe("scriptHeaders", () => {
+  it("lays api over all, fills settings and the base, and drops what stays unfilled", () => {
+    // arrange
+    const declared = manifest({
+      headers: {
+        all: { "X-Referer": "${baseURL}/", "X-Kind": "all", "X-Gone": "${missing}" },
+        api: { "x-kind": "api", "X-Key": "${apiKey}", "X-Empty": "${empty}" },
+        pages: { "X-Page": "never" },
+      },
+    });
+
+    // act
+    const headers = scriptHeaders(declared, "https://mirror.example/", { apiKey: "k", empty: "" });
+
+    // assert
+    expect(headers).toEqual({
+      "X-Referer": "https://mirror.example/",
+      "x-kind": "api",
+      "X-Key": "k",
+    });
+  });
+
+  it("is empty for a manifest without headers", () => {
+    // arrange
+    const bare = manifest({});
+
+    // act
+    const headers = scriptHeaders(bare, "https://example.com", {});
+
+    // assert
+    expect(headers).toEqual({});
+  });
+});
+
 describe("follow", () => {
   it("follows a GET to another declared host", async () => {
     // act
@@ -135,6 +180,41 @@ describe("follow", () => {
     expect((failure as HostRefusal).code).toBe("moved");
     expect((failure as HostRefusal).message).toContain(`http://localhost:${port}`);
     expect(seen.map((entry) => entry.url)).toEqual(["/moved"]);
+  });
+
+  it("drops the credential headers on a hop to another host and keeps them on the same host", async () => {
+    // arrange
+    const headers = { cookie: "session=1", authorization: "Bearer t", "x-kept": "1" };
+    seen.length = 0;
+
+    // act
+    await follow({ url: `${site()}/moved`, method: "GET", headers }, HOSTS);
+    await follow({ url: `${site()}/same`, method: "GET", headers }, HOSTS);
+
+    // assert
+    const [, crossed, , same] = seen;
+    expect(crossed?.headers).not.toHaveProperty("cookie");
+    expect(crossed?.headers).not.toHaveProperty("authorization");
+    expect(crossed?.headers["x-kept"]).toBe("1");
+    expect(same?.headers).toMatchObject({ cookie: "session=1", authorization: "Bearer t" });
+  });
+
+  it("drops the content type with the body when a POST is resent as a GET", async () => {
+    // arrange
+    const request = {
+      url: `${site()}/same`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    };
+    seen.length = 0;
+
+    // act
+    await follow(request, HOSTS);
+
+    // assert
+    expect(seen[1]?.method).toBe("GET");
+    expect(seen[1]?.headers).not.toHaveProperty("content-type");
   });
 
   it("follows a POST on the same host the way the Fetch spec does", async () => {

@@ -1,8 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OWN_ROOT } from "@/context";
+import type { HostOptions } from "@/host/emulator";
+import { engine } from "@/lib/engine";
+import type { Fixture } from "@/lib/fixtures";
+
+export type { Fixture } from "@/lib/fixtures";
+
+/** What `check` tells the host about the package: its api headers and base URL. */
+export type Host = Pick<HostOptions, "headers" | "baseURL">;
 
 /**
  * The shell inside `JavaScriptCore.framework` on macOS.
@@ -18,48 +25,63 @@ export function hasJSC(): boolean {
   return existsSync(JSC);
 }
 
-/** One canned response from `fixtures/smoke.json`: the first whose `match` is in the URL answers. */
-export interface Fixture {
-  match: string;
-  body: unknown;
-}
+/** The user agent requests carry under `check`; no fixture reads it. */
+const CHECK_AGENT = "aletheia-tools check";
 
 /**
- * The html bridge, compiled to pure JavaScript at build time.
+ * The stand-in host the bundle sees: the shared emulator over a transport that answers from
+ * fixtures (contract §7), and a `console` that goes to jsc's `print`.
  *
- * jsc is a separate process, so tools cannot answer a parse call from Node. The parser is
- * bundled into the script instead, which is also why `check` and `live` cannot disagree
- * about what a selector matches: they run the same code.
- */
-function htmlBridge(): string {
-  return readFileSync(join(OWN_ROOT, "dist", "html-bridge.js"), "utf8");
-}
-
-/**
- * The stand-in host the bundle sees: a `__host.fetch` answered from fixtures, the real html
- * bridge, and a `console` that goes to jsc's `print`.
- *
- * A fixture body may be a string, which is served as-is for a source that parses HTML, or
- * anything else, which is serialised as JSON.
+ * A fetch fixture answers with its status, headers and `body` (a string as-is, anything else
+ * as JSON) or `bodyBase64`; a page fixture's `value` is what `web.evaluate` resolves with, and
+ * no page fixture rejects `timedOut` as a page that never answers would. A fixture with
+ * `times` is skipped once used up. The store and clock are the emulator's, in memory.
  */
 const HARNESS = `
+  var __print = print;
+  var __drain = drainMicrotasks;
   var __calls = [];
-  var __host = {
+  var __used = __fixtures.map(function () { return 0; });
+  function __take(matches) {
+    for (var i = 0; i < __fixtures.length; i++) {
+      var fixture = __fixtures[i];
+      if (!matches(fixture) || (fixture.times !== undefined && __used[i] >= fixture.times)) continue;
+      __used[i] += 1;
+      return fixture;
+    }
+    return null;
+  }
+  __emulate({
     fetch: function (request) {
       __calls.push(request.url);
-      var fixture = __fixtures.find(function (f) { return request.url.indexOf(f.match) !== -1; });
+      var fixture = __take(function (f) {
+        return typeof f.match === "string" && request.url.indexOf(f.match) !== -1;
+      });
       if (!fixture) return Promise.reject(new Error("no fixture for " + request.url));
-      var body = typeof fixture.body === "string" ? fixture.body : JSON.stringify(fixture.body);
-      return Promise.resolve({ status: 200, headers: {}, url: request.url, text: body });
+      var wire = { status: fixture.status || 200, headers: fixture.headers || {}, url: request.url };
+      if (fixture.bodyBase64 !== undefined) wire.bodyBase64 = fixture.bodyBase64;
+      else wire.text = typeof fixture.body === "string" ? fixture.body : JSON.stringify(fixture.body);
+      return Promise.resolve(wire);
     },
-    html: __html,
-  };
-  var console = { log: print, warn: print, error: print };
+    evaluate: function (target) {
+      var address = target.url !== undefined ? target.url : target.baseURL;
+      var fixture = __take(function (f) {
+        return typeof f.web === "string" && address.indexOf(f.web) !== -1;
+      });
+      if (!fixture) {
+        var error = new Error("no page fixture for " + address);
+        error.code = "timedOut";
+        return Promise.reject(error);
+      }
+      return Promise.resolve(JSON.stringify(fixture.value));
+    },
+  }, __options);
+  var console = { log: __print, warn: __print, error: __print };
 `;
 
 /** Prints the `typeof` of every contract method on the exported source. */
 const EXPORTS = `
-  print("RESULT " + JSON.stringify({
+  __print("RESULT " + JSON.stringify({
     search: typeof __source.search, details: typeof __source.details,
     chapters: typeof __source.chapters, content: typeof __source.content,
     comments: typeof __source.comments, replies: typeof __source.replies,
@@ -82,12 +104,12 @@ const SMOKE = `
     .then(function (s) { __out.search = s; return __source.details("series", __ctx); })
     .then(function (d) { __out.details = d; return __source.chapters("series", __ctx); })
     .then(function (c) { __out.chapters = c; return __source.content("series", "chapter", __ctx); })
-    .then(function (p) { __out.content = p; print("RESULT " + JSON.stringify(__out)); })
+    .then(function (p) { __out.content = p; __print("RESULT " + JSON.stringify(__out)); })
     .catch(function (e) {
-      if (!(e && e.message)) return print("ERROR " + e);
-      print("ERROR " + (e.code ? e.code + ": " : "") + e.message + "\\n" + e.stack);
+      if (!(e && e.message)) return __print("ERROR " + e);
+      __print("ERROR " + (e.code ? e.code + ": " : "") + e.message + "\\n" + e.stack);
     });
-  drainMicrotasks();
+  __drain();
 `;
 
 /** The outcome of one jsc run: the parsed `RESULT` line when it succeeded, everything printed either way. */
@@ -103,11 +125,12 @@ export interface Run<T> {
  * The script reports through a single `RESULT ` or `ERROR ` line on stdout; a non-zero exit
  * (an uncaught throw while the bundle loads) counts as a failure too.
  */
-function run<T>(bundle: string, fixtures: Fixture[], script: string): Run<T> {
+function run<T>(bundle: string, fixtures: Fixture[], script: string, host: Host): Run<T> {
+  const options: HostOptions = { agent: CHECK_AGENT, ...host };
   const file = join(mkdtempSync(join(tmpdir(), "aletheia-jsc-")), "run.js");
   writeFileSync(
     file,
-    `${htmlBridge()}\n${HARNESS}\nvar __fixtures = ${JSON.stringify(fixtures)};\n${bundle}\n${script}`,
+    `${engine()}\nvar __fixtures = ${JSON.stringify(fixtures)};\nvar __options = ${JSON.stringify(options)};\n${HARNESS}\n${bundle}\n${script}`,
   );
   const child = spawnSync(JSC, [file], { encoding: "utf8" });
   const output = `${child.stdout}${child.stderr}`;
@@ -125,7 +148,7 @@ export type Exports = Record<string, string>;
 
 /** Evaluates the bundle under jsc and reports which contract methods it exports. */
 export function exportsOf(bundle: string): Run<Exports> {
-  return run<Exports>(bundle, [], EXPORTS);
+  return run<Exports>(bundle, [], EXPORTS, {});
 }
 
 /** What the smoke script collected; only the fields `check` prints are typed. */
@@ -142,6 +165,6 @@ export interface SmokeResult {
  * The calls use the placeholder slugs `series` and `chapter` and the query text `smoke`;
  * fixtures answer whatever URLs the source builds from them.
  */
-export function smoke(bundle: string, fixtures: Fixture[]): Run<SmokeResult> {
-  return run<SmokeResult>(bundle, fixtures, SMOKE);
+export function smoke(bundle: string, fixtures: Fixture[], host: Host = {}): Run<SmokeResult> {
+  return run<SmokeResult>(bundle, fixtures, SMOKE, host);
 }

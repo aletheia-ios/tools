@@ -60,6 +60,15 @@
       }
     },
     {
+      "includes": ["src/host/bytes.ts", "src/host/bytes.test.ts"],
+      "linter": {
+        "rules": {
+          "style": { "noMagicNumbers": "off" },
+          "suspicious": { "noBitwiseOperators": "off" }
+        }
+      }
+    },
+    {
       "includes": ["src/lib/log.ts"],
       "linter": {
         "rules": {

@@ -1,4 +1,8 @@
 import type { SourceManifest } from "@aletheia-ios/sdk/types";
+import { merged } from "@/host/headers";
+import { declares } from "@/host/hosts";
+
+export { declares } from "@/host/hosts";
 
 /** The user agent every request from `live` carries, the probe included. */
 export const LIVE_AGENT = "aletheia-tools live";
@@ -41,15 +45,6 @@ export class HostRefusal extends Error {
   }
 }
 
-/** Whether `host` is one of `hosts` or a subdomain of one, the way the app matches. */
-export function declares(host: string, hosts: string[]): boolean {
-  const lower = host.toLowerCase();
-  return hosts.some((entry) => {
-    const declared = entry.toLowerCase();
-    return lower === declared || lower.endsWith(`.${declared}`);
-  });
-}
-
 /** The literal URLs a source can run against: `baseURL` first, then its mirrors in order. */
 export function candidates(manifest: SourceManifest): string[] {
   return [manifest.baseURL, ...(manifest.mirrors ?? [])].filter((url) => !url.startsWith("${"));
@@ -68,6 +63,44 @@ export function withBase(template: string, base: string): string {
   return template.replaceAll("${baseURL}", base.replace(TRAILING_SLASHES, ""));
 }
 
+/** A placeholder still unfilled after settings and the base URL went in. */
+const PLACEHOLDER = "${";
+
+/**
+ * The manifest's headers for a script's own requests, as the app's `SourceDescriptor` builds
+ * them: `all` under `api`, each value with its `${settingId}` placeholders filled from
+ * `settings` and `${baseURL}` from `base`, and any value still holding a placeholder dropped.
+ */
+export function scriptHeaders(
+  manifest: SourceManifest,
+  base: string,
+  settings: Record<string, string>,
+): Record<string, string> {
+  const fill = (value: string): string => {
+    let out = value;
+    for (const [id, setting] of Object.entries(settings)) {
+      if (setting !== "") out = out.replaceAll(`\${${id}}`, setting);
+    }
+    return withBase(out, base);
+  };
+  const layered = merged(manifest.headers?.all ?? {}, manifest.headers?.api ?? {});
+  return Object.fromEntries(
+    Object.entries(layered)
+      .map(([name, value]) => [name, fill(value)] as const)
+      .filter(([, value]) => !value.includes(PLACEHOLDER)),
+  );
+}
+
+/** Headers that carry the credential, which never follow a redirect to another host. */
+const CREDENTIALS = ["cookie", "authorization"];
+
+/** `headers` without any of `names`, which are lowercase, whatever case the headers use. */
+function without(headers: Record<string, string>, names: string[]): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(headers).filter(([name]) => !names.includes(name.toLowerCase())),
+  );
+}
+
 /** One request as `live` sends it. */
 export interface Outgoing {
   url: string;
@@ -77,11 +110,37 @@ export interface Outgoing {
 }
 
 /**
+ * The request a redirect hop sends next, under the app's policy (see `follow`).
+ *
+ * @throws `HostRefusal` when the policy refuses the hop.
+ */
+function redirected(current: Outgoing, status: number, next: URL, hosts: string[]): Outgoing {
+  const from = new URL(current.url).hostname;
+  if (!declares(next.hostname, hosts)) {
+    throw new HostRefusal("forbiddenHost", `redirected to ${next.hostname}`);
+  }
+  if (next.hostname !== from && current.method !== "GET") {
+    throw new HostRefusal("moved", `${current.method} ${current.url} moved to ${next.origin}`);
+  }
+  const demoted = DEMOTING.has(status) && current.method === "POST";
+  const dropped = [
+    ...(demoted ? ["content-type"] : []),
+    ...(next.hostname === from ? [] : CREDENTIALS),
+  ];
+  const headers = without(current.headers, dropped);
+  return demoted
+    ? { url: next.href, method: "GET", headers }
+    : { ...current, url: next.href, headers };
+}
+
+/**
  * Sends `request`, following redirects under the app's policy.
  *
  * A hop to the same host is followed as the Fetch spec says. A hop to another declared host
- * is followed for a GET; a POST fails as `moved`, since the spec would resend it as a GET
- * without its body. A hop to an undeclared host fails as `forbiddenHost`.
+ * is followed for a GET without the Cookie and Authorization headers; a POST fails as
+ * `moved`, since the spec would resend it as a GET without its body. A POST resent as a GET
+ * loses its Content-Type with the body. A hop to an undeclared host fails as `forbiddenHost`.
+ * All as the app's `ScriptBridge.redirect` does.
  *
  * @throws `HostRefusal` for a refused hop or too many of them, plus whatever `fetch` throws.
  */
@@ -97,18 +156,7 @@ export async function follow(request: Outgoing, hosts: string[]): Promise<Respon
     const location = response.headers.get("location");
     if (!(REDIRECTS.has(response.status) && location)) return response;
 
-    const next = new URL(location, current.url);
-    const from = new URL(current.url).hostname;
-    if (!declares(next.hostname, hosts)) {
-      throw new HostRefusal("forbiddenHost", `redirected to ${next.hostname}`);
-    }
-    if (next.hostname !== from && current.method !== "GET") {
-      throw new HostRefusal("moved", `${current.method} ${current.url} moved to ${next.origin}`);
-    }
-    const demoted = DEMOTING.has(response.status) && current.method === "POST";
-    current = demoted
-      ? { url: next.href, method: "GET", headers: current.headers }
-      : { ...current, url: next.href };
+    current = redirected(current, response.status, new URL(location, current.url), hosts);
   }
   throw new HostRefusal("forbiddenHost", `more than ${MAX_HOPS} redirects from ${request.url}`);
 }
