@@ -8,15 +8,6 @@ import { declares, follow, LIVE_AGENT } from "@/lib/mirrors";
 export type LiveSource = Source & Partial<Revalidating>;
 
 /**
- * The globals JavaScriptCore has that a bare Node vm context does not.
- *
- * Exactly these two and no more. The engine on the phone provides `atob` and `btoa` but not
- * `TextEncoder`, `fetch` or `URL`, so adding these keeps `live` honest while leaving the rest
- * absent, which is what makes a source that assumes them fail here rather than on a device.
- */
-export const ENGINE_GLOBALS = { atob, btoa };
-
-/**
  * Evaluates the bundle in a node vm with a real network behind `__host.fetch`.
  *
  * The manifest's `hosts` allowlist, mirrors included, is enforced on every redirect hop the way
@@ -26,7 +17,9 @@ export const ENGINE_GLOBALS = { atob, btoa };
  * the two.
  */
 export function liveSource(bundle: string, hosts: string[]): LiveSource {
-  const context = vm.createContext({ console, ...ENGINE_GLOBALS });
+  // the html bridge's entity tables decode with atob as it loads; __emulate removes it again
+  // before the bundle runs, as the app's JSContext has none
+  const context = vm.createContext({ console, atob });
   vm.runInContext(engine(), context);
   const transport: Transport = {
     async fetch(request: Outgoing): Promise<Wire> {

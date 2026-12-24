@@ -100,3 +100,66 @@ export function createHost(transport: Transport, options: HostOptions): Emulated
       }),
   };
 }
+
+/**
+ * Globals a runtime may carry that the app's JSContext does not, removed before `__host` goes in.
+ *
+ * Verified in the app on iOS 27.2: a bare JSContext has no `atob`, `btoa`, `TextEncoder`,
+ * `TextDecoder`, `URL` or `fetch` (it does have `Uint8Array.fromBase64`, which stays). A Node vm
+ * context lacks those already; the macOS jsc shell adds `atob`, `btoa`, `setTimeout`,
+ * `performance` and its own helpers, which a source could lean on and then fail on a device.
+ */
+const ABSENT = [
+  "atob",
+  "btoa",
+  "TextEncoder",
+  "TextDecoder",
+  "URL",
+  "URLSearchParams",
+  "fetch",
+  "setTimeout",
+  "setInterval",
+  "clearTimeout",
+  "clearInterval",
+  "queueMicrotask",
+  "structuredClone",
+  "performance",
+  "print",
+  "printErr",
+  "debug",
+  "describe",
+  "describeArray",
+  "drainMicrotasks",
+  "gc",
+  "fullGC",
+  "edenGC",
+  "load",
+  "loadString",
+  "run",
+  "runString",
+  "read",
+  "readFile",
+  "readline",
+  "checkSyntax",
+  "jscStack",
+  "openFile",
+  "preciseTime",
+  "quit",
+  "version",
+  "scriptArgs",
+  "arguments",
+  "$",
+  "$262",
+  "$vm",
+  "$agent",
+];
+
+/**
+ * Installs `__host` on `global`: the emulated members beside the html bridge already there,
+ * after removing every name the app's JSContext lacks.
+ */
+export function install(global: object, transport: Transport, options: HostOptions): void {
+  const scope = global as Record<string, unknown>;
+  for (const name of ABSENT) delete scope[name];
+  scope.__host = { ...createHost(transport, options), html: scope.__html };
+}

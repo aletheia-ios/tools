@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHost, type Outgoing, type Transport, type Wire } from "./emulator";
+import { createHost, install, type Outgoing, type Transport, type Wire } from "./emulator";
 
 /** A transport that records what it was sent and answers every request with `wire`. */
 function recording(wire: Partial<Wire> = {}): Transport & { sent: Outgoing[] } {
@@ -74,22 +74,22 @@ describe("createHost", () => {
   });
 });
 
-describe("engine entry", () => {
-  it("installs __host with the html bridge beside the emulated members", async () => {
+describe("install", () => {
+  it("removes what the app lacks and puts __host beside the html bridge", () => {
     // arrange
-    const scope = globalThis as Record<string, unknown>;
-    scope.__html = { parse: () => 0 };
-    await import("./engine");
+    const html = { parse: () => 0 };
+    const global: Record<string, unknown> = {
+      atob: () => "",
+      print: () => undefined,
+      __html: html,
+    };
 
     // act
-    (scope.__emulate as (t: Transport, o: { agent: string }) => void)(recording(), {
-      agent: "a",
-    });
+    install(global, recording(), { agent: "a" });
 
     // assert
-    expect(scope.__host).toMatchObject({ html: scope.__html, fetch: expect.any(Function) });
-    delete scope.__html;
-    delete scope.__host;
-    delete scope.__emulate;
+    expect(global).not.toHaveProperty("atob");
+    expect(global).not.toHaveProperty("print");
+    expect(global.__host).toMatchObject({ html, fetch: expect.any(Function) });
   });
 });

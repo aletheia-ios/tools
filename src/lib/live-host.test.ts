@@ -57,6 +57,16 @@ describe("liveSource", () => {
     expect(echo.headers["user-agent"]).toBe("aletheia-tools live");
   });
 
+  it("leaves out the globals the app's JSContext lacks", async () => {
+    // act
+    const types = await run(
+      "function () { return Promise.resolve([typeof atob, typeof btoa, typeof TextEncoder, typeof URL, typeof fetch]); }",
+    );
+
+    // assert
+    expect(types).toEqual(["undefined", "undefined", "undefined", "undefined", "undefined"]);
+  });
+
   it("refuses a host the manifest does not declare", async () => {
     // act
     const attempt = run(`function () { return __host.fetch({ url: "${origin}/echo" }); }`, [

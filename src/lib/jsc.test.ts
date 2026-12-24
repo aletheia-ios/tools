@@ -48,6 +48,21 @@ describe.skipIf(!hasJSC())("exportsOf", () => {
     });
   });
 
+  it("leaves out the globals the app's JSContext lacks, the shell's own included", () => {
+    // arrange
+    const names = ["atob", "btoa", "setTimeout", "print", "readFile", "load", "performance"];
+    const bundle = `${BASE}
+      var leaked = ${JSON.stringify(names)}.filter(function (n) { return typeof globalThis[n] !== "undefined"; });
+      if (leaked.length > 0) throw new Error("leaked " + leaked.join(", "));`;
+
+    // act
+    const run = exportsOf(bundle);
+
+    // assert
+    expect(run.output).not.toMatch(/leaked/);
+    expect(run.ok).toBe(true);
+  });
+
   it("fails when the bundle throws while loading", () => {
     // arrange
     const bundle = 'throw new Error("no TextEncoder here");';

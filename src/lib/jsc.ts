@@ -35,6 +35,8 @@ export interface Fixture {
  * anything else, which is serialised as JSON.
  */
 const HARNESS = `
+  var __print = print;
+  var __drain = drainMicrotasks;
   var __calls = [];
   __emulate({
     fetch: function (request) {
@@ -45,12 +47,12 @@ const HARNESS = `
       return Promise.resolve({ status: 200, headers: {}, url: request.url, text: body });
     },
   }, { agent: ${JSON.stringify(CHECK_AGENT)} });
-  var console = { log: print, warn: print, error: print };
+  var console = { log: __print, warn: __print, error: __print };
 `;
 
 /** Prints the `typeof` of every contract method on the exported source. */
 const EXPORTS = `
-  print("RESULT " + JSON.stringify({
+  __print("RESULT " + JSON.stringify({
     search: typeof __source.search, details: typeof __source.details,
     chapters: typeof __source.chapters, content: typeof __source.content,
     comments: typeof __source.comments, replies: typeof __source.replies,
@@ -73,12 +75,12 @@ const SMOKE = `
     .then(function (s) { __out.search = s; return __source.details("series", __ctx); })
     .then(function (d) { __out.details = d; return __source.chapters("series", __ctx); })
     .then(function (c) { __out.chapters = c; return __source.content("series", "chapter", __ctx); })
-    .then(function (p) { __out.content = p; print("RESULT " + JSON.stringify(__out)); })
+    .then(function (p) { __out.content = p; __print("RESULT " + JSON.stringify(__out)); })
     .catch(function (e) {
-      if (!(e && e.message)) return print("ERROR " + e);
-      print("ERROR " + (e.code ? e.code + ": " : "") + e.message + "\\n" + e.stack);
+      if (!(e && e.message)) return __print("ERROR " + e);
+      __print("ERROR " + (e.code ? e.code + ": " : "") + e.message + "\\n" + e.stack);
     });
-  drainMicrotasks();
+  __drain();
 `;
 
 /** The outcome of one jsc run: the parsed `RESULT` line when it succeeded, everything printed either way. */
