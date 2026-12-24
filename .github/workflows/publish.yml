@@ -21,6 +21,8 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
+      # live's web.evaluate runs in headless Chromium; on CI its tests fail without it
+      - run: pnpm exec playwright-core install chromium-headless-shell
       - run: pnpm check
       - run: npm install -g npm@latest
       - run: npm publish --access public
