@@ -114,6 +114,7 @@ describe("serve", () => {
     const url = local(serving, "/sample/index.json");
     const first = await fetch(url);
     const etag = first.headers.get("etag");
+    const length = (await first.arrayBuffer()).byteLength;
 
     // act
     const matched = await fetch(url, { headers: { "If-None-Match": etag as string } });
@@ -123,9 +124,7 @@ describe("serve", () => {
 
     // assert
     expect(etag).toMatch(/^"[0-9a-f]+-[0-9a-f]+"$/);
-    expect(first.headers.get("content-length")).toBe(
-      String((await first.arrayBuffer()).byteLength),
-    );
+    expect(first.headers.get("content-length")).toBe(String(length));
     expect(matched.status).toBe(304);
     expect(body).toBe("");
     expect(stale.status).toBe(200);

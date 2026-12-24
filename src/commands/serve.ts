@@ -182,7 +182,7 @@ async function listen(server: Server, port: number): Promise<number> {
  *
  * Binds every interface and prints the lan URL of each list's `index.json`, which is what
  * the app's developer list points at. Port 0 binds a free port. Resolves once listening;
- * the returned `close` stops the watchers and the server.
+ * the returned `close` stops the watchers and the server, dropping open connections.
  *
  * @throws `CliError` when there is no `lists/` directory, or when the port is taken.
  */
@@ -211,9 +211,12 @@ export async function serve(repo: Repo, port: number): Promise<Serving> {
     url,
     close: () => {
       for (const watcher of watchers) watcher.close();
-      return new Promise<void>((resolve, reject) =>
+      const closed = new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
+      // close() waits on any response still being read; a stopped dev server owes it nothing
+      server.closeAllConnections();
+      return closed;
     },
   };
 }
