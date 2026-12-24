@@ -11,6 +11,7 @@ import {
   type Health,
   HostRefusal,
   probe,
+  scriptHeaders,
   withBase,
 } from "./mirrors";
 
@@ -109,6 +110,42 @@ describe("candidates and withBase", () => {
     // assert
     expect(all).toEqual(["https://example.net", "https://example.com/"]);
     expect(ping).toBe("https://example.com/robots.txt");
+  });
+});
+
+describe("scriptHeaders", () => {
+  it("lays api over all, fills settings and the base, and drops what stays unfilled", () => {
+    // arrange
+    const manifest = {
+      baseURL: "https://example.com",
+      hosts: [],
+      headers: {
+        all: { "X-Referer": "${baseURL}/", "X-Kind": "all", "X-Gone": "${missing}" },
+        api: { "x-kind": "api", "X-Key": "${apiKey}", "X-Empty": "${empty}" },
+        pages: { "X-Page": "never" },
+      },
+    } as unknown as SourceManifest;
+
+    // act
+    const headers = scriptHeaders(manifest, "https://mirror.example/", { apiKey: "k", empty: "" });
+
+    // assert
+    expect(headers).toEqual({
+      "X-Referer": "https://mirror.example/",
+      "x-kind": "api",
+      "X-Key": "k",
+    });
+  });
+
+  it("is empty for a manifest without headers", () => {
+    // arrange
+    const manifest = { baseURL: "https://example.com", hosts: [] } as unknown as SourceManifest;
+
+    // act
+    const headers = scriptHeaders(manifest, "https://example.com", {});
+
+    // assert
+    expect(headers).toEqual({});
   });
 });
 

@@ -57,6 +57,22 @@ describe("createHost", () => {
     });
   });
 
+  it("lets the manifest set the user agent, and a script override the manifest's other headers", async () => {
+    // arrange
+    const transport = recording();
+    const headers = { "User-Agent": "manifest", "X-Site-Key": "manifest" };
+    const host = createHost(transport, { agent: "agent", headers });
+
+    // act
+    await host.fetch({ url: "https://example.com/a", headers: { "x-site-key": "script" } });
+
+    // assert
+    expect(transport.sent[0]?.headers).toEqual({
+      "User-Agent": "manifest",
+      "x-site-key": "script",
+    });
+  });
+
   it("passes a POST body through", async () => {
     // arrange
     const transport = recording();

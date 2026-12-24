@@ -14,9 +14,13 @@ export type LiveSource = Source & Partial<Revalidating>;
  * the app enforces it, so a source that reaches somewhere it did not declare fails here too,
  * and a POST the site moved fails as moved rather than as whatever the dropped body earns. The
  * html bridge is the same bundle `check` runs, so a selector cannot behave differently between
- * the two.
+ * the two. `headers` are the manifest's for script requests, from `scriptHeaders`.
  */
-export function liveSource(bundle: string, hosts: string[]): LiveSource {
+export function liveSource(
+  bundle: string,
+  hosts: string[],
+  headers: Record<string, string> = {},
+): LiveSource {
   // the html bridge's entity tables decode with atob as it loads; __emulate removes it again
   // before the bundle runs, as the app's JSContext has none
   const context = vm.createContext({ console, atob });
@@ -36,7 +40,7 @@ export function liveSource(bundle: string, hosts: string[]): LiveSource {
       };
     },
   };
-  const options: HostOptions = { agent: LIVE_AGENT };
+  const options: HostOptions = { agent: LIVE_AGENT, headers };
   context.__emulate(transport, options);
   vm.runInContext(bundle, context);
   return context.__source as LiveSource;

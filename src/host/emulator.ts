@@ -30,8 +30,10 @@ export interface Transport {
 
 /** What the host knows about the source besides its script. */
 export interface HostOptions {
-  /** The user agent every request carries. */
+  /** The user agent a request carries when the manifest's headers set none. */
   agent: string;
+  /** The manifest's `all` and `api` headers, placeholders already filled. */
+  headers?: Record<string, string>;
 }
 
 /** A request as a source hands it to `__host.fetch`. */
@@ -99,14 +101,15 @@ export function merged(
 }
 
 /**
- * Builds the outgoing request the way the app's `ScriptBridge.send` does: the script's own
- * headers except the ones the host owns, then the host's user agent when nothing set one.
+ * Builds the outgoing request the way the app's `ScriptBridge.send` does: the manifest's
+ * headers, then the script's own except the ones the host owns, then the host's user agent
+ * when neither set one. The manifest may set the user agent; a script may not.
  */
 function outgoing(request: ScriptRequest, options: HostOptions): Outgoing {
   const own = Object.entries(request.headers ?? {}).filter(
     ([name]) => !OWNED.has(name.toLowerCase()),
   );
-  const headers = merged({}, Object.fromEntries(own));
+  const headers = merged(options.headers ?? {}, Object.fromEntries(own));
   const agent = Object.keys(headers).some((name) => name.toLowerCase() === "user-agent");
   return {
     url: request.url,

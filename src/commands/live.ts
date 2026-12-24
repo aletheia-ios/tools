@@ -3,7 +3,7 @@ import { buildOne } from "@/commands/build";
 import type { Package, Repo } from "@/context";
 import { liveSource } from "@/lib/live-host";
 import { CliError, info, warn } from "@/lib/log";
-import { choose, declaredHosts } from "@/lib/mirrors";
+import { choose, declaredHosts, scriptHeaders } from "@/lib/mirrors";
 
 /** How many search results are listed before the walk moves on. */
 const PREVIEW = 5;
@@ -33,11 +33,16 @@ export async function live(
   { series, text, mirror }: LiveRun,
 ): Promise<void> {
   const { path } = await buildOne(repo, pkg);
-  const source = liveSource(await readFile(path, "utf8"), declaredHosts(pkg.manifest));
   const { active, notes } = await choose(pkg.manifest, mirror);
   for (const note of notes) warn(note);
   info(`base: ${active}`);
-  const ctx = { settings: {}, baseURL: active };
+  const settings: Record<string, string> = {};
+  const source = liveSource(
+    await readFile(path, "utf8"),
+    declaredHosts(pkg.manifest),
+    scriptHeaders(pkg.manifest, active, settings),
+  );
+  const ctx = { settings, baseURL: active };
   const started = Date.now();
 
   const search = await source.search(

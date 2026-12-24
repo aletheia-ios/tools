@@ -1,4 +1,5 @@
 import type { SourceManifest } from "@aletheia-ios/sdk/types";
+import { merged } from "@/host/emulator";
 
 /** The user agent every request from `live` carries, the probe included. */
 export const LIVE_AGENT = "aletheia-tools live";
@@ -66,6 +67,34 @@ export function declaredHosts(manifest: SourceManifest): string[] {
 /** Fills `${baseURL}` with the active base URL, leaving any other placeholder as written. */
 export function withBase(template: string, base: string): string {
   return template.replaceAll("${baseURL}", base.replace(TRAILING_SLASHES, ""));
+}
+
+/** A placeholder still unfilled after settings and the base URL went in. */
+const PLACEHOLDER = "${";
+
+/**
+ * The manifest's headers for a script's own requests, as the app's `SourceDescriptor` builds
+ * them: `all` under `api`, each value with its `${settingId}` placeholders filled from
+ * `settings` and `${baseURL}` from `base`, and any value still holding a placeholder dropped.
+ */
+export function scriptHeaders(
+  manifest: SourceManifest,
+  base: string,
+  settings: Record<string, string>,
+): Record<string, string> {
+  const fill = (value: string): string => {
+    let out = value;
+    for (const [id, setting] of Object.entries(settings)) {
+      if (setting !== "") out = out.replaceAll(`\${${id}}`, setting);
+    }
+    return withBase(out, base);
+  };
+  const layered = merged(manifest.headers?.all ?? {}, manifest.headers?.api ?? {});
+  return Object.fromEntries(
+    Object.entries(layered)
+      .map(([name, value]) => [name, fill(value)] as const)
+      .filter(([, value]) => !value.includes(PLACEHOLDER)),
+  );
 }
 
 /** One request as `live` sends it. */

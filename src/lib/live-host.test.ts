@@ -35,8 +35,12 @@ function probing(body: string): string {
 }
 
 /** Runs a probing bundle's `search` under the live host and returns what it resolved with. */
-async function run(body: string, hosts = ["127.0.0.1", "localhost"]): Promise<unknown> {
-  const source = liveSource(probing(body), hosts);
+async function run(
+  body: string,
+  hosts = ["127.0.0.1", "localhost"],
+  headers: Record<string, string> = {},
+): Promise<unknown> {
+  const source = liveSource(probing(body), hosts, headers);
   return await source.search(
     { text: "", filters: [], sort: null, cursor: null, route: null },
     {
@@ -65,6 +69,19 @@ describe("liveSource", () => {
 
     // assert
     expect(types).toEqual(["undefined", "undefined", "undefined", "undefined", "undefined"]);
+  });
+
+  it("sends the manifest's api headers under the script's own", async () => {
+    // act
+    const echo = (await run(
+      `function () { return __host.fetch({ url: "${origin}/echo", headers: { "x-b": "script" } }).then(function (r) { return JSON.parse(r.text); }); }`,
+      undefined,
+      { "X-A": "manifest", "X-B": "manifest" },
+    )) as { headers: Record<string, string> };
+
+    // assert
+    expect(echo.headers["x-a"]).toBe("manifest");
+    expect(echo.headers["x-b"]).toBe("script");
   });
 
   it("refuses a host the manifest does not declare", async () => {
