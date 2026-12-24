@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import process from "node:process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type LiveHost, liveSource } from "./live-host";
 
@@ -162,7 +163,9 @@ const chromiumReady = await chromium.launch({ headless: true }).then(
   () => false,
 );
 
-describe.skipIf(!chromiumReady)("liveSource web.evaluate in Chromium", () => {
+// skipped only on a machine without Chromium; on CI a missing browser fails instead, since a
+// quiet skip there drops coverage below the gate (it cost the v0.10.0 publish)
+describe.skipIf(!(chromiumReady || process.env.CI))("liveSource web.evaluate in Chromium", () => {
   /** Runs one evaluate under a live host declaring only 127.0.0.1, its failure as [code, message]. */
   function evaluate(target: string, options: string): Promise<unknown> {
     return run(
