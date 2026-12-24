@@ -1,60 +1,12 @@
 import { readFile } from "node:fs/promises";
-import vm from "node:vm";
-import type { Revalidating, Source } from "@aletheia-ios/sdk/types";
 import { buildOne } from "@/commands/build";
 import type { Package, Repo } from "@/context";
-import type { HostOptions, Outgoing, Transport, Wire } from "@/host/emulator";
-import { engine } from "@/lib/engine";
+import { liveSource } from "@/lib/live-host";
 import { CliError, info, warn } from "@/lib/log";
-import { choose, declaredHosts, declares, follow, LIVE_AGENT } from "@/lib/mirrors";
-
-/** The exported source as `live` calls it: the contract plus revalidation when present. */
-type LiveSource = Source & Partial<Revalidating>;
+import { choose, declaredHosts } from "@/lib/mirrors";
 
 /** How many search results are listed before the walk moves on. */
 const PREVIEW = 5;
-
-/**
- * The globals JavaScriptCore has that a bare Node vm context does not.
- *
- * Exactly these two and no more. The engine on the phone provides `atob` and `btoa` but not
- * `TextEncoder`, `fetch` or `URL`, so adding these keeps `live` honest while leaving the rest
- * absent, which is what makes a source that assumes them fail here rather than on a device.
- */
-export const ENGINE_GLOBALS = { atob, btoa };
-
-/**
- * Evaluates the bundle in a node vm with a real network behind `__host.fetch`.
- *
- * The manifest's `hosts` allowlist, mirrors included, is enforced on every redirect hop the way
- * the app enforces it, so a source that reaches somewhere it did not declare fails here too,
- * and a POST the site moved fails as moved rather than as whatever the dropped body earns. The
- * html bridge is the same bundle `check` runs, so a selector cannot behave differently between
- * the two.
- */
-function evaluate(bundle: string, hosts: string[]): LiveSource {
-  const context = vm.createContext({ console, ...ENGINE_GLOBALS });
-  vm.runInContext(engine(), context);
-  const transport: Transport = {
-    async fetch(request: Outgoing): Promise<Wire> {
-      const { hostname } = new URL(request.url);
-      if (!declares(hostname, hosts)) {
-        throw new Error(`host not allowed by source.json: ${hostname}`);
-      }
-      const response = await follow(request, hosts);
-      return {
-        status: response.status,
-        headers: Object.fromEntries(response.headers),
-        url: response.url,
-        text: await response.text(),
-      };
-    },
-  };
-  const options: HostOptions = { agent: LIVE_AGENT };
-  context.__emulate(transport, options);
-  vm.runInContext(bundle, context);
-  return context.__source as LiveSource;
-}
 
 /** What one `live` run walks: a series slug or `-`, the search text, and an optional mirror. */
 export interface LiveRun {
@@ -81,7 +33,7 @@ export async function live(
   { series, text, mirror }: LiveRun,
 ): Promise<void> {
   const { path } = await buildOne(repo, pkg);
-  const source = evaluate(await readFile(path, "utf8"), declaredHosts(pkg.manifest));
+  const source = liveSource(await readFile(path, "utf8"), declaredHosts(pkg.manifest));
   const { active, notes } = await choose(pkg.manifest, mirror);
   for (const note of notes) warn(note);
   info(`base: ${active}`);
