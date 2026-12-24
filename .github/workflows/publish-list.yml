@@ -44,6 +44,12 @@ on:
           isolated once it has credentials of its own.
         type: string
         default: ""
+      runner:
+        description: >
+          The runner for the build job, which needs macOS for jsc. A caller can name another
+          macOS image when the default pool is short of capacity.
+        type: string
+        default: macos-latest
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: false
@@ -53,7 +59,7 @@ on:
 jobs:
   build:
     # jsc ships with macOS, and `check` runs the fixtures under it rather than skipping them
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
