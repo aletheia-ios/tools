@@ -77,12 +77,41 @@ function rehome(error: unknown): Error {
   return typeof failure?.code === "string" ? hostError(failure.code, message) : new Error(message);
 }
 
-/** Builds the outgoing request: the default user agent, then the script's own headers. */
+/** Headers the host sets itself; a script's own values for them are dropped, as the app does. */
+const OWNED = new Set(["user-agent", "accept-encoding", "content-length"]);
+
+/**
+ * `base` with `layer` laid over it, a header in `layer` replacing one in `base` whatever the
+ * case of either name, the way the app's `SourceDescriptor.merged` does.
+ */
+export function merged(
+  base: Record<string, string>,
+  layer: Record<string, string>,
+): Record<string, string> {
+  const out = { ...base };
+  for (const [name, value] of Object.entries(layer)) {
+    for (const existing of Object.keys(out)) {
+      if (existing.toLowerCase() === name.toLowerCase()) delete out[existing];
+    }
+    out[name] = value;
+  }
+  return out;
+}
+
+/**
+ * Builds the outgoing request the way the app's `ScriptBridge.send` does: the script's own
+ * headers except the ones the host owns, then the host's user agent when nothing set one.
+ */
 function outgoing(request: ScriptRequest, options: HostOptions): Outgoing {
+  const own = Object.entries(request.headers ?? {}).filter(
+    ([name]) => !OWNED.has(name.toLowerCase()),
+  );
+  const headers = merged({}, Object.fromEntries(own));
+  const agent = Object.keys(headers).some((name) => name.toLowerCase() === "user-agent");
   return {
     url: request.url,
     method: request.method ?? "GET",
-    headers: { "user-agent": options.agent, ...(request.headers ?? {}) },
+    headers: agent ? headers : { ...headers, "user-agent": options.agent },
     ...(request.body === undefined ? {} : { body: request.body }),
   };
 }

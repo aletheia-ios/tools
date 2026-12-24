@@ -34,6 +34,29 @@ describe("createHost", () => {
     });
   });
 
+  it("keeps the headers the host owns out of the script's hands, whatever their case", async () => {
+    // arrange
+    const transport = recording();
+    const host = createHost(transport, { agent: "agent" });
+
+    // act
+    await host.fetch({
+      url: "https://example.com/a",
+      headers: {
+        "User-Agent": "spoofed",
+        "Accept-Encoding": "identity",
+        "content-length": "9",
+        "X-Requested-With": "fetch",
+      },
+    });
+
+    // assert
+    expect(transport.sent[0]?.headers).toEqual({
+      "user-agent": "agent",
+      "X-Requested-With": "fetch",
+    });
+  });
+
   it("passes a POST body through", async () => {
     // arrange
     const transport = recording();
