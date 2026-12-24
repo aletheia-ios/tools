@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { buildOne } from "@/commands/build";
 import type { Package, Repo } from "@/context";
-import { liveSource } from "@/lib/live-host";
+import { type LiveSource, liveSource } from "@/lib/live-host";
 import { CliError, info, warn } from "@/lib/log";
 import { choose, declaredHosts, scriptHeaders } from "@/lib/mirrors";
 
@@ -37,12 +37,24 @@ export async function live(
   for (const note of notes) warn(note);
   info(`base: ${active}`);
   const settings: Record<string, string> = {};
-  const source = liveSource(
-    await readFile(path, "utf8"),
-    declaredHosts(pkg.manifest),
-    scriptHeaders(pkg.manifest, active, settings),
-  );
-  const ctx = { settings, baseURL: active };
+  const { source, close } = liveSource(await readFile(path, "utf8"), {
+    hosts: declaredHosts(pkg.manifest),
+    headers: scriptHeaders(pkg.manifest, active, settings),
+    baseURL: active,
+  });
+  try {
+    await walk(source, { series, text }, { settings, baseURL: active });
+  } finally {
+    await close();
+  }
+}
+
+/** The calls `live` makes, in order, printing a summary of each. */
+async function walk(
+  source: LiveSource,
+  { series, text }: Pick<LiveRun, "series" | "text">,
+  ctx: { settings: Record<string, string>; baseURL: string },
+): Promise<void> {
   const started = Date.now();
 
   const search = await source.search(

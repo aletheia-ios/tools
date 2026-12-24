@@ -126,18 +126,16 @@ describe("candidates and withBase", () => {
 describe("scriptHeaders", () => {
   it("lays api over all, fills settings and the base, and drops what stays unfilled", () => {
     // arrange
-    const manifest = {
-      baseURL: "https://example.com",
-      hosts: [],
+    const declared = manifest({
       headers: {
         all: { "X-Referer": "${baseURL}/", "X-Kind": "all", "X-Gone": "${missing}" },
         api: { "x-kind": "api", "X-Key": "${apiKey}", "X-Empty": "${empty}" },
         pages: { "X-Page": "never" },
       },
-    } as unknown as SourceManifest;
+    });
 
     // act
-    const headers = scriptHeaders(manifest, "https://mirror.example/", { apiKey: "k", empty: "" });
+    const headers = scriptHeaders(declared, "https://mirror.example/", { apiKey: "k", empty: "" });
 
     // assert
     expect(headers).toEqual({
@@ -149,10 +147,10 @@ describe("scriptHeaders", () => {
 
   it("is empty for a manifest without headers", () => {
     // arrange
-    const manifest = { baseURL: "https://example.com", hosts: [] } as unknown as SourceManifest;
+    const bare = manifest({});
 
     // act
-    const headers = scriptHeaders(manifest, "https://example.com", {});
+    const headers = scriptHeaders(bare, "https://example.com", {});
 
     // assert
     expect(headers).toEqual({});

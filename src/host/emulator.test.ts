@@ -10,6 +10,7 @@ function recording(wire: Partial<Wire> = {}): Transport & { sent: Outgoing[] } {
       sent.push(request);
       return Promise.resolve({ status: 200, headers: {}, url: request.url, text: "", ...wire });
     },
+    evaluate: () => Promise.resolve("null"),
   };
 }
 
@@ -24,7 +25,12 @@ describe("createHost", () => {
 
     // assert
     expect(transport.sent).toEqual([
-      { url: "https://example.com/a", method: "GET", headers: { "user-agent": "agent" } },
+      {
+        url: "https://example.com/a",
+        method: "GET",
+        headers: { "user-agent": "agent" },
+        responseType: "text",
+      },
     ]);
     expect(response).toEqual({
       status: 404,
@@ -88,6 +94,7 @@ describe("createHost", () => {
   it("rejects with the transport's code on an error of its own", async () => {
     // arrange
     const failing: Transport = {
+      ...recording(),
       fetch: () => Promise.reject(Object.assign(new Error("evil.example"), { code: "moved" })),
     };
     const host = createHost(failing, { agent: "agent" });
@@ -101,7 +108,7 @@ describe("createHost", () => {
 
   it("rejects without a code when the transport threw something plain", async () => {
     // arrange
-    const failing: Transport = { fetch: () => Promise.reject("offline") };
+    const failing: Transport = { ...recording(), fetch: () => Promise.reject("offline") };
     const host = createHost(failing, { agent: "agent" });
 
     // act

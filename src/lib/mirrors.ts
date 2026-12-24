@@ -1,5 +1,8 @@
 import type { SourceManifest } from "@aletheia-ios/sdk/types";
-import { merged } from "@/host/emulator";
+import { merged } from "@/host/headers";
+import { declares } from "@/host/hosts";
+
+export { declares } from "@/host/hosts";
 
 /** The user agent every request from `live` carries, the probe included. */
 export const LIVE_AGENT = "aletheia-tools live";
@@ -40,15 +43,6 @@ export class HostRefusal extends Error {
     this.name = "HostRefusal";
     this.code = code;
   }
-}
-
-/** Whether `host` is one of `hosts` or a subdomain of one, the way the app matches. */
-export function declares(host: string, hosts: string[]): boolean {
-  const lower = host.toLowerCase();
-  return hosts.some((entry) => {
-    const declared = entry.toLowerCase();
-    return lower === declared || lower.endsWith(`.${declared}`);
-  });
 }
 
 /** The literal URLs a source can run against: `baseURL` first, then its mirrors in order. */

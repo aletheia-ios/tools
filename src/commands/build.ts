@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { build as esbuild } from "esbuild";
 import { bundlePath, OWN_ROOT, type Package, type Repo } from "@/context";
 import { CliError, info, kb } from "@/lib/log";
@@ -20,6 +20,8 @@ export interface Built {
   pkg: Package;
   path: string;
   bytes: number;
+  /** Every file the bundle took in, as absolute paths. */
+  inputs: string[];
 }
 
 /**
@@ -56,7 +58,7 @@ export async function buildOne(repo: Repo, pkg: Package): Promise<Built> {
     ]);
   }
   const bytes = Object.values(result.metafile.outputs)[0]?.bytes ?? 0;
-  return { pkg, path: outfile, bytes };
+  return { pkg, path: outfile, bytes, inputs: inputs.map((input) => resolve(input)) };
 }
 
 /** The `build` command: bundles each package in turn and prints its size. */

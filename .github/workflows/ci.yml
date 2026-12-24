@@ -17,4 +17,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # live's web.evaluate runs in headless Chromium; its tests skip without it
+      - run: pnpm exec playwright-core install chromium-headless-shell
       - run: pnpm check
